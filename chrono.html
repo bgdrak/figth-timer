@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FightTimer - Minuteur de Round</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Arial', sans-serif;
+        }
+
+        body {
+            background-color: #1a202c;
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+            transition: background-color 0.5s ease;
+        }
+
+        /* Couleurs dynamiques selon l'état */
+        body.PREPARE { background-color: #2b6cb0; } /* Bleu */
+        body.WORK { background-color: #c53030; }    /* Rouge Combat */
+        body.REST { background-color: #2f855a; }    /* Vert Repos */
+
+        .timer-card {
+            background: rgba(0, 0, 0, 0.6);
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            max-width: 500px;
+            width: 100%;
+        }
+
+        h1 {
+            font-size: 24px;
+            margin-bottom: 5px;
+            letter-spacing: 2px;
+        }
+
+        #status-text {
+            font-size: 32px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            color: #ebd382;
+        }
+
+        #time-display {
+            font-size: 90px;
+            font-weight: bold;
+            font-family: monospace;
+            margin: 20px 0;
+            text-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        #round-display {
+            font-size: 20px;
+            margin-bottom: 30px;
+            color: #cbd5e0;
+        }
+
+        .inputs-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            text-align: left;
+        }
+
+        .input-group label {
+            font-size: 12px;
+            color: #a0aec0;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+        }
+
+        .input-group input {
+            padding: 10px;
+            border-radius: 8px;
+            border: none;
+            background: #2d3748;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn-start { background-color: #48bb78; color: white; }
+        .btn-start:hover { background-color: #38a169; }
+        .btn-stop { background-color: #e53e3e; color: white; display: none; }
+        .btn-stop:hover { background-color: #c53030; }
+    </style>
+</head>
+<body class="PREPARE">
+
+<div class="timer-card">
+    <h1>FIGHT TIMER 🥊</h1>
+    <div id="status-text">Prêt ?</div>
+    
+    <div id="time-display">00:00</div>
+    <div id="round-display">Round: 0 / 0</div>
+
+    <div class="inputs-grid" id="setup-inputs">
+        <div class="input-group">
+            <label>Durée Round (sec)</label>
+            <input type="number" id="input-work" value="180" min="5">
+        </div>
+        <div class="input-group">
+            <label>Repos (sec)</label>
+            <input type="number" id="input-rest" value="60" min="5">
+        </div>
+        <div class="input-group" style="grid-column: span 2;">
+            <label>Nombre de Rounds</label>
+            <input type="number" id="input-rounds" value="3" min="1">
+        </div>
+    </div>
+
+    <button id="action-btn" class="btn btn-start" onclick="toggleTimer()">DÉMARRER</button>
+</div>
+
+<script>
+    let timer;
+    let isRunning = false;
+    let currentRound = 1;
+    let totalRounds = 3;
+    let timeRemaining = 0;
+    let currentState = "PREPARE"; // PREPARE, WORK, REST
+
+    const body = document.body;
+    const timeDisplay = document.getElementById('time-display');
+    const roundDisplay = document.getElementById('round-display');
+    const statusText = document.getElementById('status-text');
+    const actionBtn = document.getElementById('action-btn');
+    const setupInputs = document.getElementById('setup-inputs');
+
+    // Synthèse vocale native pour annoncer les changements sans fichiers audio !
+    function annoncer(message) {
+        if ('speechSynthesis' in window) {
+            const utterance = new SpeechSynthesisUtterance(message);
+            utterance.lang = 'fr-FR';
+            window.speechSynthesis.speak(utterance);
+        }
+    }
+
+    function formatTime(seconds) {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+
+    function toggleTimer() {
+        if (isRunning) {
+            // Mode Arrêt / Reset
+            clearInterval(timer);
+            isRunning = false;
+            currentState = "PREPARE";
+            body.className = "PREPARE";
+            statusText.innerText = "Prêt ?";
+            timeDisplay.innerText = "00:00";
+            roundDisplay.innerText = `Round: 0 / 0`;
+            actionBtn.innerText = "DÉMARRER";
+            actionBtn.className = "btn btn-start";
+            setupInputs.style.display = "grid";
+        } else {
+            // Mode Démarrage
+            isRunning = true;
+            setupInputs.style.display = "none";
+            actionBtn.innerText = "RESET / ARRÊT";
+            actionBtn.className = "btn btn-stop";
+            
+            currentRound = 1;
+            totalRounds = parseInt(document.getElementById('input-rounds').value);
+            
+            demarrerEtape("PREPARE", 5); // 5 secondes de préparation avant le premier round
+        }
+    }
+
+    function demarrerEtape(etat, duree) {
+        currentState = etat;
+        body.className = etat;
+        timeRemaining = duree;
+        timeDisplay.innerText = formatTime(timeRemaining);
+
+        if (etat === "PREPARE") {
+            statusText.innerText = "Préparation...";
+            annoncer("Attention, préparation");
+        } else if (etat === "WORK") {
+            statusText.innerText = `🔥 ROUND ${currentRound} 🔥`;
+            roundDisplay.innerText = `Round: ${currentRound} / ${totalRounds}`;
+            annoncer(`Round ${currentRound}. Boxe !`);
+        } else if (etat === "REST") {
+            statusText.innerText = "🧼 REPOS 🧼";
+            annoncer("Repos");
+        }
+
+        clearInterval(timer);
+        timer = setInterval(() => {
+            timeRemaining--;
+            timeDisplay.innerText = formatTime(timeRemaining);
+
+            // Bip sonore discret les 3 dernières secondes
+            if (timeRemaining <= 3 && timeRemaining > 0) {
+                annoncer(timeRemaining.toString());
+            }
+
+            if (timeRemaining <= 0) {
+                clearInterval(timer);
+                changerEtape();
+            }
+        }, 1000);
+    }
+
+    function changerEtape() {
+        if (currentState === "PREPARE") {
+            // Après la prépa, on commence direct le Round 1
+            const workDuration = parseInt(document.getElementById('input-work').value);
+            demarrerEtape("WORK", workDuration);
+        } else if (currentState === "WORK") {
+            if (currentRound < totalRounds) {
+                // S'il reste des rounds, on passe au repos
+                const restDuration = parseInt(document.getElementById('input-rest').value);
+                demarrerEtape("REST", restDuration);
+            } else {
+                // Fin de la séance !
+                statusText.innerText = "🏆 SÉANCE TERMINÉE 🏆";
+                annoncer("Entraînement terminé. Bien joué !");
+                toggleTimer(); // Reset automatique
+            }
+        } else if (currentState === "REST") {
+            // Après le repos, round suivant
+            currentRound++;
+            const workDuration = parseInt(document.getElementById('input-work').value);
+            demarrerEtape("WORK", workDuration);
+        }
+    }
+</script>
+
+</body>
+</html>
